@@ -1,5 +1,5 @@
 """Split Video Studio — config: version, branding, update source."""
-__version__ = "1.1.1"
+__version__ = "1.2.0"
 
 APP_NAME = "Split Video Studio"
 APP_TAGLINE = "Top + Bottom Video Maker  •  by Hamid Raza"
