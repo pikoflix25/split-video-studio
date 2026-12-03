@@ -7,8 +7,8 @@ Top video + Bottom video = ek split-screen video.
 - Beech wali line ko mouse se khench kar top/bottom ka size badlo
 - Logo, sticker, caption, audio (top/bottom/dono), speed, orientation
 
-Chalane ke liye: Run_SplitStudio.bat par double-click karo.
-Sirf Python + ffmpeg chahiye (installer bat khud check karta hai).
+Chalane ke liye: SplitVideoStudio.exe par double-click karo.
+Na Python chahiye, na ffmpeg — sab kuch EXE ke andar hai.
 """
 import os
 import subprocess
@@ -26,14 +26,27 @@ import updater
 
 VERSION = config.__version__
 
+# ---- design tokens (professional dark + gold) ----
+FONT_TITLE = ("Segoe UI", 17, "bold")
+FONT_SUB = ("Segoe UI", 10)
+FONT_SECTION = ("Segoe UI", 11, "bold")
+FONT_LABEL = ("Segoe UI", 10)
+FONT_HINT = ("Segoe UI", 9)
+FONT_BTN = ("Segoe UI", 10, "bold")
+FONT_BIGBTN = ("Segoe UI", 12, "bold")
+BORDER = "#2C2C2C"
+FIELD_BG = "#232323"
+FIELD_BORDER = "#3A3A3A"
+TOPBAR_BG = "#101010"
+
 
 class App(tk.Tk):
     def __init__(self):
         super().__init__()
         self.title(f"{config.APP_NAME}  v{VERSION}  —  {config.CONTACT_NAME}")
-        self.geometry("1080x760")
+        self.geometry("1120x780")
         self.configure(bg=config.COLOR_BG)
-        self.minsize(980, 700)
+        self.minsize(1020, 720)
 
         # ---- state ----
         self.top_folder = tk.StringVar()
@@ -60,6 +73,7 @@ class App(tk.Tk):
         self._dragging = False
         self._thumb_top = None
         self._thumb_bot = None
+        self._audio_seg = {}
 
         self._build_style()
         self._build_ui()
@@ -77,57 +91,171 @@ class App(tk.Tk):
         style.configure("TFrame", background=config.COLOR_BG)
         style.configure("Card.TFrame", background=config.COLOR_PANEL)
         style.configure("TLabel", background=config.COLOR_BG,
-                        foreground=config.COLOR_TEXT, font=("Segoe UI", 10))
+                        foreground=config.COLOR_TEXT, font=FONT_LABEL)
         style.configure("Card.TLabel", background=config.COLOR_PANEL,
-                        foreground=config.COLOR_TEXT, font=("Segoe UI", 10))
+                        foreground=config.COLOR_TEXT, font=FONT_LABEL)
         style.configure("Muted.TLabel", background=config.COLOR_BG,
-                        foreground=config.COLOR_MUTED, font=("Segoe UI", 9))
+                        foreground=config.COLOR_MUTED, font=FONT_HINT)
         style.configure("Heading.TLabel", background=config.COLOR_PANEL,
-                        foreground=config.COLOR_GOLD, font=("Segoe UI", 11, "bold"))
-        style.configure("Gold.TButton", background=config.COLOR_GOLD,
-                        foreground="#111111", font=("Segoe UI", 11, "bold"),
-                        borderwidth=0, padding=10)
-        style.map("Gold.TButton", background=[("active", config.COLOR_GOLD_DARK)])
-        style.configure("TButton", font=("Segoe UI", 10), padding=6)
-        style.configure("TEntry", fieldbackground="#262626",
-                        foreground=config.COLOR_TEXT)
-        style.configure("Horizontal.TScale", background=config.COLOR_PANEL)
-        style.configure("TRadiobutton", background=config.COLOR_PANEL,
-                        foreground=config.COLOR_TEXT, font=("Segoe UI", 10))
-        style.configure("TCheckbutton", background=config.COLOR_PANEL,
-                        foreground=config.COLOR_TEXT, font=("Segoe UI", 10))
+                        foreground=config.COLOR_GOLD, font=FONT_SECTION)
+        style.configure("TButton", font=FONT_LABEL, padding=6)
+        style.configure("Dark.TCombobox",
+                        fieldbackground=FIELD_BG,
+                        background="#2A2A2A",
+                        foreground=config.COLOR_TEXT,
+                        bordercolor=FIELD_BORDER,
+                        lightcolor=FIELD_BORDER,
+                        darkcolor=FIELD_BORDER,
+                        arrowcolor=config.COLOR_GOLD,
+                        font=FONT_LABEL)
+        style.configure("Gold.Horizontal.TScale",
+                        background=config.COLOR_CARD,
+                        troughcolor="#2E2E2E",
+                        bordercolor="#2E2E2E",
+                        lightcolor="#2E2E2E",
+                        darkcolor="#2E2E2E",
+                        sliderrelief="flat")
+        style.configure("Gold.Horizontal.TProgressbar",
+                        background=config.COLOR_GOLD,
+                        troughcolor="#262626",
+                        bordercolor="#262626",
+                        lightcolor=config.COLOR_GOLD,
+                        darkcolor=config.COLOR_GOLD,
+                        thickness=8)
+
+    # ---------- small builders ----------
+    def _subtle_btn(self, parent, text, cmd):
+        return tk.Button(parent, text=text, command=cmd,
+                         bg="#222222", fg="#EEEEEE",
+                         activebackground="#333333", activeforeground="#FFFFFF",
+                         relief="flat", font=("Segoe UI", 9),
+                         padx=10, pady=6, cursor="hand2")
+
+    def _browse_btn(self, parent, cmd):
+        return tk.Button(parent, text="Browse…", command=cmd,
+                         bg="#262626", fg="#E8C766",
+                         activebackground=config.COLOR_GOLD,
+                         activeforeground="#111111",
+                         relief="flat", font=FONT_BTN,
+                         padx=12, pady=4, cursor="hand2")
+
+    def _entry(self, parent, var):
+        return tk.Entry(parent, textvariable=var,
+                        bg=FIELD_BG, fg=config.COLOR_TEXT,
+                        insertbackground=config.COLOR_GOLD,
+                        relief="flat", font=FONT_LABEL,
+                        highlightthickness=1,
+                        highlightbackground=FIELD_BORDER,
+                        highlightcolor=config.COLOR_GOLD)
+
+    def _card(self, parent):
+        card = tk.Frame(parent, bg=config.COLOR_CARD,
+                        highlightbackground=BORDER, highlightthickness=1)
+        card.pack(fill="x", padx=12, pady=6)
+        return card
+
+    def _card_title(self, card, text):
+        row = tk.Frame(card, bg=config.COLOR_CARD)
+        row.pack(fill="x", padx=12, pady=(10, 6))
+        tk.Frame(row, bg=config.COLOR_GOLD, width=4, height=17).pack(side="left", fill="y")
+        tk.Label(row, text=text, bg=config.COLOR_CARD,
+                 fg=config.COLOR_GOLD, font=FONT_SECTION).pack(side="left", padx=(8, 0))
+
+    def _folder_row(self, card, num, label, var, cmd):
+        row = tk.Frame(card, bg=config.COLOR_CARD)
+        row.pack(fill="x", padx=12, pady=(4, 0))
+        tk.Label(row, text=str(num), bg=config.COLOR_GOLD, fg="#111111",
+                 font=FONT_BTN, width=2).pack(side="left")
+        tk.Label(row, text=label, bg=config.COLOR_CARD,
+                 fg=config.COLOR_TEXT, font=FONT_LABEL).pack(side="left", padx=(8, 0))
+        erow = tk.Frame(card, bg=config.COLOR_CARD)
+        erow.pack(fill="x", padx=12, pady=(2, 6))
+        self._entry(erow, var).pack(side="left", fill="x", expand=True)
+        self._browse_btn(erow, cmd).pack(side="left", padx=(8, 0))
+
+    def _file_row(self, card, label, var, cmd):
+        tk.Label(card, text=label, bg=config.COLOR_CARD,
+                 fg=config.COLOR_TEXT, font=FONT_LABEL).pack(anchor="w", padx=12, pady=(4, 0))
+        row = tk.Frame(card, bg=config.COLOR_CARD)
+        row.pack(fill="x", padx=12, pady=(2, 6))
+        self._entry(row, var).pack(side="left", fill="x", expand=True)
+        self._browse_btn(row, cmd).pack(side="left", padx=(8, 0))
+
+    def _combo_row(self, card, label, var, values, width=16):
+        row = tk.Frame(card, bg=config.COLOR_CARD)
+        row.pack(fill="x", padx=12, pady=4)
+        tk.Label(row, text=label, bg=config.COLOR_CARD,
+                 fg=config.COLOR_TEXT, font=FONT_LABEL).pack(side="left")
+        ttk.Combobox(row, textvariable=var, values=values, width=width,
+                     state="readonly", style="Dark.TCombobox").pack(side="left", padx=8)
+
+    def _slider_row(self, card, label, var, lo, hi, fmt):
+        row = tk.Frame(card, bg=config.COLOR_CARD)
+        row.pack(fill="x", padx=12, pady=4)
+        tk.Label(row, text=label, bg=config.COLOR_CARD,
+                 fg=config.COLOR_TEXT, font=FONT_LABEL).pack(side="left")
+        val_lbl = tk.Label(row, text=fmt(var.get()), bg=FIELD_BG,
+                           fg=config.COLOR_GOLD, font=FONT_BTN, width=7)
+        val_lbl.pack(side="right")
+
+        def _upd(v, var=var, lbl=val_lbl, fmt=fmt):
+            lbl.config(text=fmt(float(v)))
+
+        ttk.Scale(row, variable=var, from_=lo, to=hi, orient="horizontal",
+                  length=200, style="Gold.Horizontal.TScale",
+                  command=_upd).pack(side="right", padx=8)
+
+    def _set_audio(self, val):
+        self.audio_mode.set(val)
+        for v, b in self._audio_seg.items():
+            if v == val:
+                b.configure(bg=config.COLOR_GOLD, fg="#111111",
+                            activebackground=config.COLOR_GOLD_DARK)
+            else:
+                b.configure(bg=FIELD_BG, fg=config.COLOR_TEXT,
+                            activebackground="#333333")
 
     # ---------- UI ----------
     def _build_ui(self):
         # Top bar
-        topbar = tk.Frame(self, bg="#111111", height=58)
+        topbar = tk.Frame(self, bg=TOPBAR_BG, height=64)
         topbar.pack(fill="x")
-        tk.Label(topbar, text="⬢  SPLIT VIDEO STUDIO",
-                 bg="#111111", fg=config.COLOR_GOLD,
-                 font=("Segoe UI", 16, "bold")).pack(side="left", padx=16, pady=10)
+        topbar.pack_propagate(False)
+        tk.Label(topbar, text="⬢", bg=TOPBAR_BG, fg=config.COLOR_GOLD,
+                 font=("Segoe UI", 20, "bold")).pack(side="left", padx=(16, 4), pady=10)
+        tk.Label(topbar, text="SPLIT VIDEO STUDIO",
+                 bg=TOPBAR_BG, fg=config.COLOR_GOLD,
+                 font=FONT_TITLE).pack(side="left", pady=12)
         tk.Label(topbar, text="Top + Bottom Video Maker",
-                 bg="#111111", fg=config.COLOR_MUTED,
-                 font=("Segoe UI", 10)).pack(side="left", pady=14)
+                 bg=TOPBAR_BG, fg=config.COLOR_MUTED,
+                 font=FONT_SUB).pack(side="left", padx=12, pady=16)
         self.update_banner = tk.Label(
-            topbar, text="", bg="#111111", fg=config.COLOR_GOLD,
+            topbar, text="", bg=TOPBAR_BG, fg=config.COLOR_GOLD,
             font=("Segoe UI", 10, "bold"), cursor="hand2")
-        self.update_banner.pack(side="right", padx=12)
-        tk.Button(topbar, text="🔄  Check Update", bg="#222222", fg="#EEEEEE",
-                  relief="flat", font=("Segoe UI", 9),
-                  command=self._manual_update_check).pack(side="right", padx=6, pady=14)
-        tk.Button(topbar, text="ℹ️  About", bg="#222222", fg="#EEEEEE",
-                  relief="flat", font=("Segoe UI", 9),
-                  command=self._show_about).pack(side="right", padx=6, pady=14)
+        self.update_banner.pack(side="right", padx=10)
+        self._subtle_btn(topbar, "🔄  Check Update",
+                         self._manual_update_check).pack(side="right", padx=4, pady=16)
+        self._subtle_btn(topbar, "ℹ️  About",
+                         self._show_about).pack(side="right", padx=4, pady=16)
+        tk.Label(topbar, text=f"v{VERSION}", bg="#222222", fg=config.COLOR_GOLD,
+                 font=("Segoe UI", 9, "bold"), padx=8, pady=3).pack(side="right", padx=6, pady=18)
+        # gold hairline under the top bar
+        tk.Frame(self, bg=config.COLOR_GOLD, height=2).pack(fill="x")
 
         main = tk.Frame(self, bg=config.COLOR_BG)
-        main.pack(fill="both", expand=True, padx=12, pady=10)
+        main.pack(fill="both", expand=True, padx=14, pady=12)
 
         # ---- left: preview ----
-        left = ttk.Frame(main, style="Card.TFrame")
-        left.pack(side="left", fill="both", expand=False, padx=(0, 10))
-        left.configure(width=400)
-        ttk.Label(left, text="PREVIEW  —  line ko mouse se khencho",
-                  style="Heading.TLabel").pack(anchor="w", padx=12, pady=(10, 4))
+        left = tk.Frame(main, bg=config.COLOR_CARD,
+                        highlightbackground=BORDER, highlightthickness=1, width=400)
+        left.pack(side="left", fill="both", expand=False, padx=(0, 12))
+        left.pack_propagate(False)
+        head = tk.Frame(left, bg=config.COLOR_CARD)
+        head.pack(fill="x", padx=12, pady=(12, 4))
+        tk.Label(head, text="PREVIEW", bg=config.COLOR_CARD,
+                 fg=config.COLOR_GOLD, font=FONT_SECTION).pack(side="left")
+        tk.Label(head, text="line ko mouse se khencho", bg=config.COLOR_CARD,
+                 fg=config.COLOR_MUTED, font=FONT_HINT).pack(side="left", padx=8)
         self.canvas = tk.Canvas(left, width=360, height=540, bg="#000000",
                                 highlightthickness=1,
                                 highlightbackground=config.COLOR_GOLD)
@@ -135,23 +263,25 @@ class App(tk.Tk):
         self.canvas.bind("<Button-1>", self._on_canvas_press)
         self.canvas.bind("<B1-Motion>", self._on_canvas_drag)
         self.canvas.bind("<ButtonRelease-1>", self._on_canvas_release)
-        self.ratio_label = ttk.Label(left, text="Top 50%  •  Bottom 50%",
-                                     style="Card.TLabel")
-        self.ratio_label.pack(padx=12, pady=2)
-        ttk.Label(left, text="Tip: pehle dono folders chuno — preview mein\n"
-                             "pehli top aur pehli bottom video dikhegi.",
-                  style="Card.TLabel", foreground=config.COLOR_MUTED,
-                  font=("Segoe UI", 9)).pack(padx=12, pady=4)
+        self.ratio_label = tk.Label(left, text="Top 50%  •  Bottom 50%",
+                                    bg=FIELD_BG, fg=config.COLOR_GOLD,
+                                    font=FONT_BTN, padx=12, pady=4)
+        self.ratio_label.pack(pady=4)
+        tk.Label(left, text="Tip: pehle dono folders chuno — preview mein\n"
+                            "pehli top aur pehli bottom video dikhegi.",
+                 bg=config.COLOR_CARD, fg=config.COLOR_MUTED,
+                 font=FONT_HINT, justify="center").pack(padx=12, pady=4)
         self._draw_preview()
 
         # ---- right: controls (scrollable) ----
-        right_outer = ttk.Frame(main, style="Card.TFrame")
+        right_outer = tk.Frame(main, bg=config.COLOR_PANEL,
+                               highlightbackground=BORDER, highlightthickness=1)
         right_outer.pack(side="left", fill="both", expand=True)
         canvas = tk.Canvas(right_outer, bg=config.COLOR_PANEL,
                            highlightthickness=0)
         scrollbar = ttk.Scrollbar(right_outer, orient="vertical",
                                   command=canvas.yview)
-        self.controls = ttk.Frame(canvas, style="Card.TFrame")
+        self.controls = tk.Frame(canvas, bg=config.COLOR_PANEL)
         self.controls.bind("<Configure>",
                            lambda e: canvas.configure(scrollregion=canvas.bbox("all")))
         canvas.create_window((0, 0), window=self.controls, anchor="nw")
@@ -161,128 +291,137 @@ class App(tk.Tk):
         canvas.bind_all("<MouseWheel>",
                         lambda e: canvas.yview_scroll(int(-e.delta / 120), "units"))
 
-        self._folder_row("1  •  TOP videos ka folder  (main videos)",
+        # Folders
+        card = self._card(self.controls)
+        self._card_title(card, "FOLDERS")
+        self._folder_row(card, 1, "TOP videos ka folder  (main videos)",
                          self.top_folder, self._pick_top)
-        self._folder_row("2  •  BOTTOM videos ka folder  (repeat hongi)",
+        self._folder_row(card, 2, "BOTTOM videos ka folder  (repeat hongi)",
                          self.bottom_folder, self._pick_bottom)
-        self._folder_row("3  •  OUTPUT folder  (tayyar videos yahan ayengi)",
+        self._folder_row(card, 3, "OUTPUT folder  (tayyar videos yahan ayengi)",
                          self.out_folder, self._pick_out)
-        self.count_label = ttk.Label(self.controls,
-                                     text="Top: 0 videos  •  Bottom: 0 videos",
-                                     style="Card.TLabel",
-                                     foreground=config.COLOR_GOLD)
-        self.count_label.pack(anchor="w", padx=12, pady=2)
+        self.count_label = tk.Label(card, text="Top: 0 videos  •  Bottom: 0 videos",
+                                    bg=config.COLOR_CARD, fg=config.COLOR_GOLD,
+                                    font=FONT_LABEL)
+        self.count_label.pack(anchor="w", padx=12, pady=(2, 10))
 
-        self._section("FORMAT")
-        ttk.Label(self.controls, text="Orientation:", style="Card.TLabel").pack(anchor="w", padx=12)
-        ttk.Combobox(self.controls, textvariable=self.orientation,
+        # Format
+        card = self._card(self.controls)
+        self._card_title(card, "FORMAT")
+        tk.Label(card, text="Orientation:", bg=config.COLOR_CARD,
+                 fg=config.COLOR_TEXT, font=FONT_LABEL).pack(anchor="w", padx=12, pady=(2, 0))
+        ttk.Combobox(card, textvariable=self.orientation,
                      values=list(config.ORIENTATIONS), width=58,
-                     state="readonly").pack(anchor="w", padx=12, pady=2)
+                     state="readonly", style="Dark.TCombobox").pack(anchor="w", padx=12, pady=4)
+        tk.Label(card, text="Audio — kis ki awaz chale?",
+                 bg=config.COLOR_CARD, fg=config.COLOR_TEXT,
+                 font=FONT_LABEL).pack(anchor="w", padx=12, pady=(8, 4))
+        seg = tk.Frame(card, bg=FIELD_BG, highlightbackground=FIELD_BORDER,
+                       highlightthickness=1)
+        seg.pack(fill="x", padx=12, pady=(0, 10))
+        for val, txt in [("top", "TOP ki awaz"),
+                         ("bottom", "BOTTOM ki awaz"),
+                         ("both", "DONO (mix)")]:
+            b = tk.Button(seg, text=txt, font=FONT_BTN, relief="flat",
+                          padx=8, pady=8, cursor="hand2",
+                          command=lambda v=val: self._set_audio(v))
+            b.pack(side="left", fill="x", expand=True)
+            self._audio_seg[val] = b
+        self._set_audio(self.audio_mode.get())
 
-        ttk.Label(self.controls, text="Audio — kis ki awaz chale?",
-                  style="Card.TLabel").pack(anchor="w", padx=12, pady=(8, 0))
-        for val, txt in [("top", "Sirf TOP video ki awaz"),
-                         ("bottom", "Sirf BOTTOM video ki awaz"),
-                         ("both", "DONO ki awaz (mix)")]:
-            ttk.Radiobutton(self.controls, text=txt, variable=self.audio_mode,
-                            value=val).pack(anchor="w", padx=24)
+        # Speed
+        card = self._card(self.controls)
+        self._card_title(card, "SPEED")
+        self._slider_row(card, "Top video speed:", self.top_speed,
+                         0.5, 2.0, lambda v: f"{v:.2f}×")
+        self._slider_row(card, "Bottom video speed:", self.bottom_speed,
+                         0.5, 2.0, lambda v: f"{v:.2f}×")
+        tk.Label(card, text="0.5× slow  •  1.0× normal  •  2.0× fast",
+                 bg=config.COLOR_CARD, fg=config.COLOR_MUTED,
+                 font=FONT_HINT).pack(anchor="w", padx=12, pady=(0, 8))
 
-        self._section("SPEED")
-        self._speed_row("Top video speed:", self.top_speed)
-        self._speed_row("Bottom video speed:", self.bottom_speed)
-
-        self._section("DIVIDER LINE  (beech wali lakeer)")
-        row = ttk.Frame(self.controls, style="Card.TFrame")
-        row.pack(fill="x", padx=12, pady=2)
-        ttk.Checkbutton(row, text="Line dikhao", variable=self.divider_on).pack(side="left")
-        ttk.Label(row, text="Rang:", style="Card.TLabel").pack(side="left", padx=(16, 4))
+        # Divider line
+        card = self._card(self.controls)
+        self._card_title(card, "DIVIDER LINE  (beech wali lakeer)")
+        row = tk.Frame(card, bg=config.COLOR_CARD)
+        row.pack(fill="x", padx=12, pady=(2, 10))
+        tk.Checkbutton(row, text="Line dikhao", variable=self.divider_on,
+                       bg=config.COLOR_CARD, fg=config.COLOR_TEXT,
+                       selectcolor=config.COLOR_GOLD,
+                       activebackground=config.COLOR_CARD,
+                       activeforeground=config.COLOR_TEXT,
+                       font=FONT_LABEL, relief="flat").pack(side="left")
+        tk.Label(row, text="Rang:", bg=config.COLOR_CARD,
+                 fg=config.COLOR_TEXT, font=FONT_LABEL).pack(side="left", padx=(20, 4))
         ttk.Combobox(row, textvariable=self.divider_color,
                      values=["white", "black", "gold", "red", "yellow"],
-                     width=10, state="readonly").pack(side="left")
+                     width=10, state="readonly",
+                     style="Dark.TCombobox").pack(side="left")
 
-        self._section("LOGO  (apna logo lagao)")
-        self._file_row("Logo image (PNG):", self.logo_path, self._pick_logo)
-        self._combo_row("Logo position:", self.logo_pos,
+        # Logo
+        card = self._card(self.controls)
+        self._card_title(card, "LOGO  (apna logo lagao)")
+        self._file_row(card, "Logo image (PNG behtar hai):",
+                       self.logo_path, self._pick_logo)
+        self._combo_row(card, "Logo position:", self.logo_pos,
                         ["top-right", "top-left", "bottom-right", "bottom-left"])
-        self._slider_row("Logo size:", self.logo_width, 60, 300)
+        self._slider_row(card, "Logo size:", self.logo_width, 60, 300,
+                         lambda v: f"{v:.0f}")
 
-        self._section("CAPTION  (video par likhai)")
-        ttk.Entry(self.controls, textvariable=self.caption_text, width=60).pack(
-            anchor="w", padx=12, pady=2)
-        ttk.Label(self.controls, text="Misal: Follow karo!  •  khaali chhoro to caption nahi lagega",
-                  style="Card.TLabel", foreground=config.COLOR_MUTED,
-                  font=("Segoe UI", 9)).pack(anchor="w", padx=12)
-        self._slider_row("Caption size:", self.caption_size, 24, 96)
+        # Caption
+        card = self._card(self.controls)
+        self._card_title(card, "CAPTION  (video par likhai)")
+        tk.Label(card, text="Caption text:", bg=config.COLOR_CARD,
+                 fg=config.COLOR_TEXT, font=FONT_LABEL).pack(anchor="w", padx=12, pady=(2, 0))
+        self._entry(card, self.caption_text).pack(fill="x", padx=12, pady=4)
+        tk.Label(card, text="Misal: Follow karo!  •  khaali chhoro to caption nahi lagega",
+                 bg=config.COLOR_CARD, fg=config.COLOR_MUTED,
+                 font=FONT_HINT).pack(anchor="w", padx=12)
+        self._slider_row(card, "Caption size:", self.caption_size, 24, 96,
+                         lambda v: f"{v:.0f}")
 
-        self._section("STICKER")
-        self._file_row("Sticker image (PNG):", self.sticker_path, self._pick_sticker)
-        self._combo_row("Sticker position:", self.sticker_pos,
+        # Sticker
+        card = self._card(self.controls)
+        self._card_title(card, "STICKER")
+        self._file_row(card, "Sticker image (PNG):",
+                       self.sticker_path, self._pick_sticker)
+        self._combo_row(card, "Sticker position:", self.sticker_pos,
                         ["top-right", "top-left", "bottom-right", "bottom-left", "center"])
-        self._slider_row("Sticker size:", self.sticker_width, 60, 400)
+        self._slider_row(card, "Sticker size:", self.sticker_width, 60, 400,
+                         lambda v: f"{v:.0f}")
 
         # Render button + log
-        self.render_btn = ttk.Button(self.controls, text="▶   SAB VIDEOS BANAO",
-                                     style="Gold.TButton",
-                                     command=self._start_render)
-        self.render_btn.pack(fill="x", padx=12, pady=14)
-        self.progress = ttk.Progressbar(self.controls, mode="determinate")
+        card = self._card(self.controls)
+        self.render_btn = tk.Button(card, text="▶   SAB VIDEOS BANAO",
+                                    command=self._start_render,
+                                    bg=config.COLOR_GOLD, fg="#111111",
+                                    activebackground=config.COLOR_GOLD_DARK,
+                                    activeforeground="#111111",
+                                    font=FONT_BIGBTN, relief="flat",
+                                    padx=10, pady=12, cursor="hand2")
+        self.render_btn.pack(fill="x", padx=12, pady=(12, 6))
+        self.progress = ttk.Progressbar(card, mode="determinate",
+                                        style="Gold.Horizontal.TProgressbar")
         self.progress.pack(fill="x", padx=12, pady=2)
-        self.status = ttk.Label(self.controls, text="Tayyar ho.",
-                                style="Card.TLabel")
+        self.status = tk.Label(card, text="Tayyar ho.",
+                               bg=config.COLOR_CARD, fg=config.COLOR_TEXT,
+                               font=FONT_LABEL)
         self.status.pack(anchor="w", padx=12, pady=2)
-        self.log = tk.Text(self.controls, height=7, bg="#111111",
-                           fg="#CCCCCC", font=("Consolas", 9), wrap="word")
+        self.log = tk.Text(card, height=7, bg="#111111",
+                           fg="#CCCCCC", font=("Consolas", 9), wrap="word",
+                           relief="flat", highlightthickness=1,
+                           highlightbackground=BORDER)
         self.log.pack(fill="x", padx=12, pady=(4, 12))
 
         # Footer — contact (har user ko nazar aaye)
-        footer = tk.Frame(self, bg="#111111", height=34)
+        footer = tk.Frame(self, bg=TOPBAR_BG, height=36)
         footer.pack(fill="x")
-        tk.Label(footer, text=f"  {config.CONTACT_LINE}   •   Split Video Studio v{VERSION}",
-                 bg="#111111", fg=config.COLOR_GOLD,
+        tk.Label(footer, text=f"  {config.CONTACT_LINE}",
+                 bg=TOPBAR_BG, fg=config.COLOR_GOLD,
                  font=("Segoe UI", 10, "bold")).pack(side="left", pady=8)
-
-    def _section(self, text):
-        ttk.Label(self.controls, text=text, style="Heading.TLabel").pack(
-            anchor="w", padx=12, pady=(12, 2))
-        ttk.Separator(self.controls).pack(fill="x", padx=12, pady=2)
-
-    def _folder_row(self, label, var, cmd):
-        ttk.Label(self.controls, text=label, style="Card.TLabel").pack(anchor="w", padx=12, pady=(8, 0))
-        row = ttk.Frame(self.controls, style="Card.TFrame")
-        row.pack(fill="x", padx=12, pady=2)
-        ttk.Entry(row, textvariable=var, width=52).pack(side="left", fill="x", expand=True)
-        ttk.Button(row, text="Browse…", command=cmd).pack(side="left", padx=4)
-
-    def _file_row(self, label, var, cmd):
-        ttk.Label(self.controls, text=label, style="Card.TLabel").pack(anchor="w", padx=12, pady=(6, 0))
-        row = ttk.Frame(self.controls, style="Card.TFrame")
-        row.pack(fill="x", padx=12, pady=2)
-        ttk.Entry(row, textvariable=var, width=52).pack(side="left", fill="x", expand=True)
-        ttk.Button(row, text="Browse…", command=cmd).pack(side="left", padx=4)
-
-    def _combo_row(self, label, var, values):
-        row = ttk.Frame(self.controls, style="Card.TFrame")
-        row.pack(fill="x", padx=12, pady=2)
-        ttk.Label(row, text=label, style="Card.TLabel").pack(side="left")
-        ttk.Combobox(row, textvariable=var, values=values, width=16,
-                     state="readonly").pack(side="left", padx=6)
-
-    def _slider_row(self, label, var, lo, hi):
-        row = ttk.Frame(self.controls, style="Card.TFrame")
-        row.pack(fill="x", padx=12, pady=2)
-        ttk.Label(row, text=label, style="Card.TLabel").pack(side="left")
-        ttk.Scale(row, variable=var, from_=lo, to=hi, orient="horizontal",
-                  length=180, style="Horizontal.TScale").pack(side="left", padx=6)
-        ttk.Label(row, textvariable=var, style="Card.TLabel").pack(side="left")
-
-    def _speed_row(self, label, var):
-        row = ttk.Frame(self.controls, style="Card.TFrame")
-        row.pack(fill="x", padx=12, pady=2)
-        ttk.Label(row, text=label, style="Card.TLabel").pack(side="left")
-        ttk.Scale(row, variable=var, from_=0.5, to=2.0, orient="horizontal",
-                  length=180, style="Horizontal.TScale").pack(side="left", padx=6)
-        ttk.Label(row, textvariable=var, style="Card.TLabel").pack(side="left")
-        ttk.Label(row, text="x", style="Card.TLabel").pack(side="left")
+        tk.Label(footer, text=f"Split Video Studio v{VERSION}  ",
+                 bg=TOPBAR_BG, fg=config.COLOR_MUTED,
+                 font=("Segoe UI", 9)).pack(side="right", pady=9)
 
     # ---------- preview ----------
     def _draw_preview(self):
@@ -291,21 +430,25 @@ class App(tk.Tk):
         W, H = 360, 540
         split_y = int(H * self.split_ratio)
         # top / bottom areas
-        c.create_rectangle(0, 0, W, split_y, fill="#2A2118", outline="")
-        c.create_rectangle(0, split_y, W, H, fill="#16202E", outline="")
+        c.create_rectangle(0, 0, W, split_y, fill="#241D12", outline="")
+        c.create_rectangle(0, split_y, W, H, fill="#101C28", outline="")
         if self._thumb_top is not None:
             c.create_image(0, 0, anchor="nw", image=self._thumb_top)
         if self._thumb_bot is not None:
             c.create_image(0, split_y, anchor="nw", image=self._thumb_bot)
-        c.create_text(W // 2, split_y // 2, text="TOP VIDEO",
+        c.create_text(W // 2, split_y // 2, text="▶  TOP VIDEO",
                       fill=config.COLOR_GOLD, font=("Segoe UI", 14, "bold"))
-        c.create_text(W // 2, split_y + (H - split_y) // 2, text="BOTTOM VIDEO",
+        c.create_text(W // 2, split_y + (H - split_y) // 2, text="▶  BOTTOM VIDEO",
                       fill="#7FB3D5", font=("Segoe UI", 14, "bold"))
-        # divider — moti sunehri line, khenchne ke liye
+        # divider — moti sunehri line + beech mein handle (khenchne ke liye)
         c.create_rectangle(0, split_y - 4, W, split_y + 4,
                            fill=config.COLOR_GOLD, outline="", tags="divider")
-        c.create_text(W // 2, split_y, text="↕  khencho", fill="#111111",
-                      font=("Segoe UI", 8, "bold"))
+        hx0, hx1 = W // 2 - 48, W // 2 + 48
+        hy0, hy1 = split_y - 13, split_y + 13
+        c.create_rectangle(hx0, hy0, hx1, hy1, fill="#111111",
+                           outline=config.COLOR_GOLD, width=2, tags="divider")
+        c.create_text(W // 2, split_y, text="↕  khencho",
+                      fill=config.COLOR_GOLD, font=("Segoe UI", 9, "bold"))
         self.ratio_label.config(
             text=f"Top {int(self.split_ratio * 100)}%  •  Bottom {100 - int(self.split_ratio * 100)}%")
 
