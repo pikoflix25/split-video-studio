@@ -1,0 +1,11 @@
+# ffmpeg binary — GitHub par 100 MB limit hai, is liye repo mein nahi jata.
+# GitHub Actions build ke waqt khud download karta hai, aur app bhi
+# missing ho to khud download kar leti hai (engine.ensure_ffmpeg).
+ffmpeg-bin/
+__pycache__/
+*.pyc
+dist/
+build/
+*.zip
+*.spec
+!split-video-studio.spec

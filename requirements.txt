@@ -1,0 +1,5 @@
+# App chalane ke liye: KUCH BHI NAHI.
+# EXE version mein Python + ffmpeg dono andar bundled hain.
+# Ye list sirf EXE banane (build machine / GitHub Actions) ke liye hai.
+Pillow>=10.0
+pyinstaller>=6.0
