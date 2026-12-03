@@ -1,0 +1,52 @@
+# GitHub Actions — har Release publish hote hi Windows EXE banata hai.
+#
+# Flow (Hamid ke liye):
+#   1. config.py mein version badhao (misal 1.1.0 -> 1.1.1), commit + push
+#   2. GitHub par Releases > Draft a new release > tag v1.1.1 > Publish
+#   3. Ye workflow khud chalega (~3-4 min): Python + ffmpeg download,
+#      PyInstaller se SplitVideoStudio.exe banayega aur usi release mein
+#      attach kar dega.
+#   4. Users ko sirf Releases page se SplitVideoStudio.exe download
+#      karna hai — na Python, na ffmpeg, na kuch aur.
+# Manual run: Actions tab > Build Windows EXE > Run workflow.
+name: Build Windows EXE
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-exe:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Setup Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install PyInstaller
+        run: pip install pyinstaller pillow
+
+      - name: Download ffmpeg (Windows build)
+        shell: powershell
+        run: |
+          Invoke-WebRequest -Uri "https://www.gyan.dev/ffmpeg/builds/ffmpeg-release-essentials.zip" -OutFile ffmpeg.zip
+          Expand-Archive ffmpeg.zip -DestinationPath ffmpeg-dl
+          New-Item -ItemType Directory -Force -Path ffmpeg-bin | Out-Null
+          Copy-Item ffmpeg-dl\ffmpeg-*\bin\ffmpeg.exe ffmpeg-bin\
+          Copy-Item ffmpeg-dl\ffmpeg-*\bin\ffprobe.exe ffmpeg-bin\
+
+      - name: Build EXE with PyInstaller
+        run: pyinstaller split-video-studio.spec --noconfirm
+
+      - name: Attach EXE to the release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: dist/SplitVideoStudio.exe
