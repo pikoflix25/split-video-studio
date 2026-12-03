@@ -1,14 +1,14 @@
 """Split Video Studio — PC app (Windows).
 
-Top video + Bottom video = ek split-screen video.
-- Top folder: dikhane wali (main) videos
-- Bottom folder: neeche chalne wali videos — repeat ho kar top ki
-  duration poori karti hain
-- Beech wali line ko mouse se khench kar top/bottom ka size badlo
-- Logo, sticker, caption, audio (top/bottom/dono), speed, orientation
+Top video + Bottom video = one split-screen video.
+- Top folder: the main videos to show
+- Bottom folder: videos that play underneath — they repeat to fill
+  the top video's duration
+- Drag the line in the middle with the mouse to resize top/bottom
+- Logo, sticker, caption, audio (top/bottom/both), speed, orientation
 
-Chalane ke liye: SplitVideoStudio.exe par double-click karo.
-Na Python chahiye, na ffmpeg — sab kuch EXE ke andar hai.
+To run it: double-click SplitVideoStudio.exe.
+No Python needed, no ffmpeg needed — everything is inside the EXE.
 """
 import os
 import subprocess
@@ -78,7 +78,7 @@ class App(tk.Tk):
         self._build_style()
         self._build_ui()
         self._check_ffmpeg()
-        # Khulte hi update check (background — app rukti nahi)
+        # Check for updates on startup (background — the app never waits)
         threading.Thread(target=self._startup_update_check, daemon=True).start()
 
     # ---------- styling ----------
@@ -99,15 +99,10 @@ class App(tk.Tk):
         style.configure("Heading.TLabel", background=config.COLOR_PANEL,
                         foreground=config.COLOR_GOLD, font=FONT_SECTION)
         style.configure("TButton", font=FONT_LABEL, padding=6)
-        style.configure("Dark.TCombobox",
-                        fieldbackground=FIELD_BG,
-                        background="#2A2A2A",
-                        foreground=config.COLOR_TEXT,
-                        bordercolor=FIELD_BORDER,
-                        lightcolor=FIELD_BORDER,
-                        darkcolor=FIELD_BORDER,
-                        arrowcolor=config.COLOR_GOLD,
-                        font=FONT_LABEL)
+        style.configure("Dark.Vertical.TScrollbar",
+                        background="#2A2A2A", troughcolor="#181818",
+                        bordercolor="#2A2A2A", lightcolor="#2A2A2A",
+                        darkcolor="#2A2A2A", arrowcolor=config.COLOR_GOLD)
         style.configure("Gold.Horizontal.TScale",
                         background=config.COLOR_CARD,
                         troughcolor="#2E2E2E",
@@ -148,6 +143,23 @@ class App(tk.Tk):
                         highlightbackground=FIELD_BORDER,
                         highlightcolor=config.COLOR_GOLD)
 
+    def _dropdown(self, parent, var, values, width=18):
+        """Dark dropdown (tk.OptionMenu). ttk.Combobox renders its field
+        white on some Windows setups, which hides the light text — so
+        dropdowns use plain tk widgets with explicit dark colors."""
+        om = tk.OptionMenu(parent, var, *values)
+        om.config(bg=FIELD_BG, fg=config.COLOR_TEXT,
+                  activebackground="#333333", activeforeground=config.COLOR_TEXT,
+                  relief="flat", font=FONT_LABEL, highlightthickness=1,
+                  highlightbackground=FIELD_BORDER,
+                  highlightcolor=config.COLOR_GOLD, width=width)
+        menu = om["menu"]
+        menu.config(bg=FIELD_BG, fg=config.COLOR_TEXT,
+                    activebackground=config.COLOR_GOLD,
+                    activeforeground="#111111",
+                    relief="flat", font=FONT_LABEL, borderwidth=0)
+        return om
+
     def _card(self, parent):
         card = tk.Frame(parent, bg=config.COLOR_CARD,
                         highlightbackground=BORDER, highlightthickness=1)
@@ -186,8 +198,7 @@ class App(tk.Tk):
         row.pack(fill="x", padx=12, pady=4)
         tk.Label(row, text=label, bg=config.COLOR_CARD,
                  fg=config.COLOR_TEXT, font=FONT_LABEL).pack(side="left")
-        ttk.Combobox(row, textvariable=var, values=values, width=width,
-                     state="readonly", style="Dark.TCombobox").pack(side="left", padx=8)
+        self._dropdown(row, var, values, width=width).pack(side="left", padx=8)
 
     def _slider_row(self, card, label, var, lo, hi, fmt):
         row = tk.Frame(card, bg=config.COLOR_CARD)
@@ -254,7 +265,7 @@ class App(tk.Tk):
         head.pack(fill="x", padx=12, pady=(12, 4))
         tk.Label(head, text="PREVIEW", bg=config.COLOR_CARD,
                  fg=config.COLOR_GOLD, font=FONT_SECTION).pack(side="left")
-        tk.Label(head, text="line ko mouse se khencho", bg=config.COLOR_CARD,
+        tk.Label(head, text="drag the line with your mouse", bg=config.COLOR_CARD,
                  fg=config.COLOR_MUTED, font=FONT_HINT).pack(side="left", padx=8)
         self.canvas = tk.Canvas(left, width=360, height=540, bg="#000000",
                                 highlightthickness=1,
@@ -267,8 +278,8 @@ class App(tk.Tk):
                                     bg=FIELD_BG, fg=config.COLOR_GOLD,
                                     font=FONT_BTN, padx=12, pady=4)
         self.ratio_label.pack(pady=4)
-        tk.Label(left, text="Tip: pehle dono folders chuno — preview mein\n"
-                            "pehli top aur pehli bottom video dikhegi.",
+        tk.Label(left, text="Tip: pick both folders first — the preview shows\n"
+                            "the first top and first bottom video.",
                  bg=config.COLOR_CARD, fg=config.COLOR_MUTED,
                  font=FONT_HINT, justify="center").pack(padx=12, pady=4)
         self._draw_preview()
@@ -280,7 +291,8 @@ class App(tk.Tk):
         canvas = tk.Canvas(right_outer, bg=config.COLOR_PANEL,
                            highlightthickness=0)
         scrollbar = ttk.Scrollbar(right_outer, orient="vertical",
-                                  command=canvas.yview)
+                                  command=canvas.yview,
+                                  style="Dark.Vertical.TScrollbar")
         self.controls = tk.Frame(canvas, bg=config.COLOR_PANEL)
         self.controls.bind("<Configure>",
                            lambda e: canvas.configure(scrollregion=canvas.bbox("all")))
@@ -294,11 +306,11 @@ class App(tk.Tk):
         # Folders
         card = self._card(self.controls)
         self._card_title(card, "FOLDERS")
-        self._folder_row(card, 1, "TOP videos ka folder  (main videos)",
+        self._folder_row(card, 1, "TOP videos folder  (main videos)",
                          self.top_folder, self._pick_top)
-        self._folder_row(card, 2, "BOTTOM videos ka folder  (repeat hongi)",
+        self._folder_row(card, 2, "BOTTOM videos folder  (will repeat)",
                          self.bottom_folder, self._pick_bottom)
-        self._folder_row(card, 3, "OUTPUT folder  (tayyar videos yahan ayengi)",
+        self._folder_row(card, 3, "OUTPUT folder  (finished videos go here)",
                          self.out_folder, self._pick_out)
         self.count_label = tk.Label(card, text="Top: 0 videos  •  Bottom: 0 videos",
                                     bg=config.COLOR_CARD, fg=config.COLOR_GOLD,
@@ -310,18 +322,17 @@ class App(tk.Tk):
         self._card_title(card, "FORMAT")
         tk.Label(card, text="Orientation:", bg=config.COLOR_CARD,
                  fg=config.COLOR_TEXT, font=FONT_LABEL).pack(anchor="w", padx=12, pady=(2, 0))
-        ttk.Combobox(card, textvariable=self.orientation,
-                     values=list(config.ORIENTATIONS), width=58,
-                     state="readonly", style="Dark.TCombobox").pack(anchor="w", padx=12, pady=4)
-        tk.Label(card, text="Audio — kis ki awaz chale?",
+        self._dropdown(card, self.orientation,
+                       list(config.ORIENTATIONS), width=58).pack(anchor="w", padx=12, pady=4)
+        tk.Label(card, text="Audio — which sound plays?",
                  bg=config.COLOR_CARD, fg=config.COLOR_TEXT,
                  font=FONT_LABEL).pack(anchor="w", padx=12, pady=(8, 4))
         seg = tk.Frame(card, bg=FIELD_BG, highlightbackground=FIELD_BORDER,
                        highlightthickness=1)
         seg.pack(fill="x", padx=12, pady=(0, 10))
-        for val, txt in [("top", "TOP ki awaz"),
-                         ("bottom", "BOTTOM ki awaz"),
-                         ("both", "DONO (mix)")]:
+        for val, txt in [("top", "TOP sound"),
+                         ("bottom", "BOTTOM sound"),
+                         ("both", "BOTH (mix)")]:
             b = tk.Button(seg, text=txt, font=FONT_BTN, relief="flat",
                           padx=8, pady=8, cursor="hand2",
                           command=lambda v=val: self._set_audio(v))
@@ -342,26 +353,25 @@ class App(tk.Tk):
 
         # Divider line
         card = self._card(self.controls)
-        self._card_title(card, "DIVIDER LINE  (beech wali lakeer)")
+        self._card_title(card, "DIVIDER LINE  (the middle line)")
         row = tk.Frame(card, bg=config.COLOR_CARD)
         row.pack(fill="x", padx=12, pady=(2, 10))
-        tk.Checkbutton(row, text="Line dikhao", variable=self.divider_on,
+        tk.Checkbutton(row, text="Show line", variable=self.divider_on,
                        bg=config.COLOR_CARD, fg=config.COLOR_TEXT,
                        selectcolor=config.COLOR_GOLD,
                        activebackground=config.COLOR_CARD,
                        activeforeground=config.COLOR_TEXT,
                        font=FONT_LABEL, relief="flat").pack(side="left")
-        tk.Label(row, text="Rang:", bg=config.COLOR_CARD,
+        tk.Label(row, text="Color:", bg=config.COLOR_CARD,
                  fg=config.COLOR_TEXT, font=FONT_LABEL).pack(side="left", padx=(20, 4))
-        ttk.Combobox(row, textvariable=self.divider_color,
-                     values=["white", "black", "gold", "red", "yellow"],
-                     width=10, state="readonly",
-                     style="Dark.TCombobox").pack(side="left")
+        self._dropdown(row, self.divider_color,
+                       ["white", "black", "gold", "red", "yellow"],
+                       width=10).pack(side="left")
 
         # Logo
         card = self._card(self.controls)
-        self._card_title(card, "LOGO  (apna logo lagao)")
-        self._file_row(card, "Logo image (PNG behtar hai):",
+        self._card_title(card, "LOGO  (add your logo)")
+        self._file_row(card, "Logo image (PNG works best):",
                        self.logo_path, self._pick_logo)
         self._combo_row(card, "Logo position:", self.logo_pos,
                         ["top-right", "top-left", "bottom-right", "bottom-left"])
@@ -370,11 +380,11 @@ class App(tk.Tk):
 
         # Caption
         card = self._card(self.controls)
-        self._card_title(card, "CAPTION  (video par likhai)")
+        self._card_title(card, "CAPTION  (text on video)")
         tk.Label(card, text="Caption text:", bg=config.COLOR_CARD,
                  fg=config.COLOR_TEXT, font=FONT_LABEL).pack(anchor="w", padx=12, pady=(2, 0))
         self._entry(card, self.caption_text).pack(fill="x", padx=12, pady=4)
-        tk.Label(card, text="Misal: Follow karo!  •  khaali chhoro to caption nahi lagega",
+        tk.Label(card, text="Example: Follow me!  •  leave empty for no caption",
                  bg=config.COLOR_CARD, fg=config.COLOR_MUTED,
                  font=FONT_HINT).pack(anchor="w", padx=12)
         self._slider_row(card, "Caption size:", self.caption_size, 24, 96,
@@ -392,7 +402,7 @@ class App(tk.Tk):
 
         # Render button + log
         card = self._card(self.controls)
-        self.render_btn = tk.Button(card, text="▶   SAB VIDEOS BANAO",
+        self.render_btn = tk.Button(card, text="▶   CREATE ALL VIDEOS",
                                     command=self._start_render,
                                     bg=config.COLOR_GOLD, fg="#111111",
                                     activebackground=config.COLOR_GOLD_DARK,
@@ -403,7 +413,7 @@ class App(tk.Tk):
         self.progress = ttk.Progressbar(card, mode="determinate",
                                         style="Gold.Horizontal.TProgressbar")
         self.progress.pack(fill="x", padx=12, pady=2)
-        self.status = tk.Label(card, text="Tayyar ho.",
+        self.status = tk.Label(card, text="Ready.",
                                bg=config.COLOR_CARD, fg=config.COLOR_TEXT,
                                font=FONT_LABEL)
         self.status.pack(anchor="w", padx=12, pady=2)
@@ -413,7 +423,7 @@ class App(tk.Tk):
                            highlightbackground=BORDER)
         self.log.pack(fill="x", padx=12, pady=(4, 12))
 
-        # Footer — contact (har user ko nazar aaye)
+        # Footer — contact (visible to every user)
         footer = tk.Frame(self, bg=TOPBAR_BG, height=36)
         footer.pack(fill="x")
         tk.Label(footer, text=f"  {config.CONTACT_LINE}",
@@ -440,14 +450,14 @@ class App(tk.Tk):
                       fill=config.COLOR_GOLD, font=("Segoe UI", 14, "bold"))
         c.create_text(W // 2, split_y + (H - split_y) // 2, text="▶  BOTTOM VIDEO",
                       fill="#7FB3D5", font=("Segoe UI", 14, "bold"))
-        # divider — moti sunehri line + beech mein handle (khenchne ke liye)
+        # divider — thick gold line + a handle in the middle (to drag)
         c.create_rectangle(0, split_y - 4, W, split_y + 4,
                            fill=config.COLOR_GOLD, outline="", tags="divider")
         hx0, hx1 = W // 2 - 48, W // 2 + 48
         hy0, hy1 = split_y - 13, split_y + 13
         c.create_rectangle(hx0, hy0, hx1, hy1, fill="#111111",
                            outline=config.COLOR_GOLD, width=2, tags="divider")
-        c.create_text(W // 2, split_y, text="↕  khencho",
+        c.create_text(W // 2, split_y, text="↕  drag",
                       fill=config.COLOR_GOLD, font=("Segoe UI", 9, "bold"))
         self.ratio_label.config(
             text=f"Top {int(self.split_ratio * 100)}%  •  Bottom {100 - int(self.split_ratio * 100)}%")
@@ -467,7 +477,7 @@ class App(tk.Tk):
         self._dragging = False
 
     def _load_thumb(self, video_path, width, height):
-        """Pehla frame nikaal kar thumbnail banao (preview ke liye)."""
+        """Grab the first frame and make a thumbnail (for the preview)."""
         try:
             from PIL import Image, ImageTk
             tmp = os.path.join(tempfile.gettempdir(), "splitstudio_thumb.jpg")
@@ -492,7 +502,7 @@ class App(tk.Tk):
 
     # ---------- pickers ----------
     def _pick_top(self):
-        d = filedialog.askdirectory(title="Top videos ka folder chuno")
+        d = filedialog.askdirectory(title="Choose the TOP videos folder")
         if d:
             self.top_folder.set(d)
             self.top_files = engine.list_videos(d)
@@ -500,7 +510,7 @@ class App(tk.Tk):
             self._refresh_preview_thumbs()
 
     def _pick_bottom(self):
-        d = filedialog.askdirectory(title="Bottom videos ka folder chuno")
+        d = filedialog.askdirectory(title="Choose the BOTTOM videos folder")
         if d:
             self.bottom_folder.set(d)
             self.bottom_files = engine.list_videos(d)
@@ -508,18 +518,18 @@ class App(tk.Tk):
             self._refresh_preview_thumbs()
 
     def _pick_out(self):
-        d = filedialog.askdirectory(title="Output folder chuno")
+        d = filedialog.askdirectory(title="Choose the output folder")
         if d:
             self.out_folder.set(d)
 
     def _pick_logo(self):
-        f = filedialog.askopenfilename(title="Logo chuno (PNG behtar hai)",
+        f = filedialog.askopenfilename(title="Choose a logo (PNG works best)",
                                        filetypes=[("Images", "*.png *.jpg *.jpeg")])
         if f:
             self.logo_path.set(f)
 
     def _pick_sticker(self):
-        f = filedialog.askopenfilename(title="Sticker chuno (PNG)",
+        f = filedialog.askopenfilename(title="Choose a sticker (PNG)",
                                        filetypes=[("Images", "*.png *.jpg *.jpeg")])
         if f:
             self.sticker_path.set(f)
@@ -527,7 +537,7 @@ class App(tk.Tk):
     def _update_counts(self):
         self.count_label.config(
             text=f"Top: {len(self.top_files)} videos  •  Bottom: {len(self.bottom_files)} videos"
-                 + ("  •  Bottom repeat ho kar har top ki duration poori karegi"
+                 + ("  •  Bottom will repeat to fill each top video's length"
                     if self.top_files and self.bottom_files else ""))
 
     # ---------- ffmpeg / render ----------
@@ -535,19 +545,19 @@ class App(tk.Tk):
         ok, msg = engine.check_ffmpeg()
         if ok:
             return
-        # ffmpeg nahi mila — user se poocho, app khud download karke
-        # andar rakh de (ek dafa). Koi manual install nahi.
+        # ffmpeg not found — ask the user, the app downloads it and keeps
+        # it inside itself (one time). No manual install.
         if messagebox.askyesno(
-                "ffmpeg nahi mila",
-                "Video banane ke liye ffmpeg chahiye jo is waqt nahi mila.\n\n"
-                "Kya main abhi internet se ffmpeg download karke app ke\n"
-                "andar rakh doon? (ek dafa, ~40 MB — uske baad kabhi\n"
-                "dobara nahi mangega, kuch install nahi karna parega)"):
-            self._log("ffmpeg download ho raha hai, thoda waqt lagega…")
-            self.status.config(text="ffmpeg download ho raha hai…")
+                "ffmpeg not found",
+                "ffmpeg is needed to make videos, and it was not found.\n\n"
+                "Download ffmpeg now and keep it inside the app?\n"
+                "(One time, ~40 MB — after that it will never ask again,\n"
+                "and nothing needs to be installed)"):
+            self._log("Downloading ffmpeg, this will take a moment…")
+            self.status.config(text="Downloading ffmpeg…")
             threading.Thread(target=self._download_ffmpeg_worker, daemon=True).start()
         else:
-            messagebox.showwarning("ffmpeg nahi mila", msg)
+            messagebox.showwarning("ffmpeg not found", msg)
             self._log(msg)
 
     def _download_ffmpeg_worker(self):
@@ -556,13 +566,13 @@ class App(tk.Tk):
 
     def _ffmpeg_download_done(self, ok, msg):
         if ok:
-            self.status.config(text="ffmpeg tayyar hai.")
-            self._log("ffmpeg tayyar hai — ab videos bana sakte ho.")
+            self.status.config(text="ffmpeg is ready.")
+            self._log("ffmpeg is ready — you can create videos now.")
             messagebox.showinfo(
-                "Ho gaya",
-                "ffmpeg download ho kar app ke andar aa gaya.\nAb sab kuch chalega.")
+                "Done",
+                "ffmpeg has been downloaded into the app.\nEverything will work now.")
         else:
-            self.status.config(text="ffmpeg download nahi ho saka.")
+            self.status.config(text="ffmpeg download failed.")
             self._log("ffmpeg download failed: " + msg)
             messagebox.showerror("Download failed", msg)
 
@@ -598,13 +608,13 @@ class App(tk.Tk):
         if self.rendering:
             return
         if not self.top_files:
-            messagebox.showwarning("Folder chuno", "Pehle TOP videos ka folder chuno.")
+            messagebox.showwarning("Choose a folder", "Choose the TOP videos folder first.")
             return
         if not self.bottom_files:
-            messagebox.showwarning("Folder chuno", "BOTTOM videos ka folder chuno.")
+            messagebox.showwarning("Choose a folder", "Choose the BOTTOM videos folder.")
             return
         self.rendering = True
-        self.render_btn.config(text="⏳  Ban rahi hain…")
+        self.render_btn.config(text="⏳  Creating videos…")
         self.progress["value"] = 0
         threading.Thread(target=self._render_worker, daemon=True).start()
 
@@ -627,16 +637,16 @@ class App(tk.Tk):
 
     def _on_done(self, outs, error):
         self.rendering = False
-        self.render_btn.config(text="▶   SAB VIDEOS BANAO")
+        self.render_btn.config(text="▶   CREATE ALL VIDEOS")
         if error:
             messagebox.showerror("Error", error)
             self._log("ERROR: " + error)
-            self.status.config(text="Error — log dekho.")
+            self.status.config(text="Error — see the log.")
         else:
-            self.status.config(text=f"Mukammal! {len(outs)} videos — {self.out_folder.get()}")
-            self._log(f"Mukammal! {len(outs)} videos tayyar hain.")
-            messagebox.showinfo("Ho gaya!",
-                                f"{len(outs)} split videos tayyar hain.\n\n"
+            self.status.config(text=f"Done! {len(outs)} videos — {self.out_folder.get()}")
+            self._log(f"Done! {len(outs)} videos are ready.")
+            messagebox.showinfo("Done!",
+                                f"{len(outs)} split videos are ready.\n\n"
                                 f"Folder: {self.out_folder.get()}")
 
     # ---------- updates ----------
@@ -646,7 +656,7 @@ class App(tk.Tk):
             self.after(0, self._show_update_banner, info)
 
     def _manual_update_check(self):
-        self.update_banner.config(text="Check ho raha hai…")
+        self.update_banner.config(text="Checking…")
         threading.Thread(target=self._manual_update_worker, daemon=True).start()
 
     def _manual_update_worker(self):
@@ -658,42 +668,42 @@ class App(tk.Tk):
             self._show_update_banner(info)
         elif info.get("error"):
             messagebox.showwarning("Update check",
-                                   "Update check nahi ho saka (internet ya repo?).\n"
+                                   "Could not check for updates (internet or repo?).\n"
                                    f"{info['error']}")
             self.update_banner.config(text="")
         else:
-            messagebox.showinfo("Update", f"App latest hai — v{VERSION}.")
+            messagebox.showinfo("Update", f"You're on the latest version — v{VERSION}.")
             self.update_banner.config(text="✓ Latest")
 
     def _show_update_banner(self, info):
         latest = info["latest"]
         self.update_banner.config(
-            text=f"⬆  Update available: {latest} — click karo",
+            text=f"⬆  Update available: {latest} — click here",
             fg=config.COLOR_GOLD)
         self.update_banner.bind(
             "<Button-1>", lambda e: self._ask_update(info))
         messagebox.showinfo(
             "Update available",
-            f"Naya version {latest} aa gaya hai (tumhara: v{VERSION}).\n\n"
-            "OK dabao — update download ho kar app khud restart ho jayegi.")
+            f"A new version {latest} is available (yours: v{VERSION}).\n\n"
+            "Press OK — the update will download and the app will restart itself.")
 
     def _ask_update(self, info):
-        if messagebox.askyesno("Update karo?",
-                               f"Version {info['latest']} download karke install karoon?"):
+        if messagebox.askyesno("Install update?",
+                               f"Download and install version {info['latest']}?"):
             threading.Thread(target=self._apply_update, args=(info,), daemon=True).start()
 
     def _apply_update(self, info):
         try:
-            # EXE version: release se naya EXE download karke replace karo.
-            # Script version: source zip se update karo.
+            # EXE version: download the new EXE from the release and replace.
+            # Script version: update from the source zip.
             if updater.is_frozen() and info.get("exe_url"):
                 updater.download_and_apply_exe(
                     info["exe_url"], on_log=lambda m: self.after(0, self._log, m))
             elif updater.is_frozen():
-                # EXE abhi ban raha hoga (Actions ~3-4 min) — release page dikhao
-                self.after(0, messagebox.showinfo, "Update tayyar ho raha hai",
-                           "Naya EXE abhi ban raha hai (GitHub Actions ~3-4 min).\n"
-                           "Thodi der baad dobara Check Update dabao.")
+                # The EXE is probably still building (Actions takes ~3-4 min)
+                self.after(0, messagebox.showinfo, "Update is being prepared",
+                           "The new EXE is still building (GitHub Actions, ~3-4 min).\n"
+                           "Press Check Update again in a bit.")
                 return
             else:
                 updater.download_and_apply(
@@ -706,8 +716,8 @@ class App(tk.Tk):
         messagebox.showinfo(
             "About — Split Video Studio",
             f"{config.APP_NAME}  v{VERSION}\n{config.APP_TAGLINE}\n\n"
-            "Top + Bottom split videos banao — logo, sticker,\n"
-            "caption, audio aur speed control ke sath.\n\n"
+            "Create Top + Bottom split videos — with logo, sticker,\n"
+            "caption, audio and speed control.\n\n"
             f"Contact:\n{config.CONTACT_NAME}\n"
             f"Phone: {config.CONTACT_PHONE}\nEmail: {config.CONTACT_EMAIL}\n\n"
             f"Updates: {config.GITHUB_REPO_URL}")
